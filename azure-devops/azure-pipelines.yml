@@ -1,0 +1,99 @@
+trigger:
+- main
+
+pool:
+  name: Default   # self-hosted agent
+
+variables:
+  AZURE_SUBSCRIPTION: 'AZURE-SERVICE-CONNECTION'  # Update with your service connection name
+  ACR_SERVICE_CONNECTION: 'ACR-SERVICE-CONNECTION'  # Update with your ACR service connection name
+
+steps:
+- checkout: self
+
+# =====================================
+# Docker Build & Push
+# =====================================
+- task: Docker@2
+  displayName: Build and Push FastAPI Image
+  inputs:
+    command: buildAndPush
+    containerRegistry: $(ACR_SERVICE_CONNECTION)
+    repository: fastapi
+    Dockerfile: app/Dockerfile
+    tags: latest
+
+# =====================================
+# Terraform Deploy Infrastructure
+# =====================================
+- task: AzureCLI@2
+  displayName: Terraform Deploy Infrastructure
+  inputs:
+    azureSubscription: $(AZURE_SUBSCRIPTION)
+    scriptType: ps
+    scriptLocation: inlineScript
+    inlineScript: |
+      
+      cd terraform
+      
+      Write-Host "Terraform version:"
+      terraform -version
+      
+      Write-Host "`nInitializing Terraform..."
+      terraform init -reconfigure
+      
+      Write-Host "`nPlanning Terraform changes..."
+      terraform plan -out=tfplan
+      
+      Write-Host "`nApplying Terraform configuration..."
+      terraform apply -auto-approve tfplan
+      
+      Write-Host "`nTerraform deployment completed!"
+
+# =====================================
+# Configure kubectl
+# =====================================
+- task: AzureCLI@2
+  displayName: Configure kubectl Access
+  inputs:
+    azureSubscription: $(AZURE_SUBSCRIPTION)
+    scriptType: ps
+    scriptLocation: inlineScript
+    inlineScript: |
+      
+      Write-Host "Getting AKS credentials..."
+      $rgName = terraform -chdir=terraform output -raw resource_group_name
+      $aksName = terraform -chdir=terraform output -raw aks_cluster_name
+      
+      az aks get-credentials `
+        --resource-group $rgName `
+        --name $aksName `
+        --overwrite-existing
+      
+      Write-Host "`nVerifying cluster access..."
+      kubectl get nodes
+      kubectl get namespaces
+
+# =====================================
+# Verify Deployment
+# =====================================
+- task: AzureCLI@2
+  displayName: Verify FastAPI Deployment
+  inputs:
+    azureSubscription: $(AZURE_SUBSCRIPTION)
+    scriptType: ps
+    scriptLocation: inlineScript
+    inlineScript: |
+      
+      Write-Host "Waiting for FastAPI pods to be ready..."
+      kubectl wait --for=condition=ready pod -l app=fastapi -n fastapi --timeout=300s
+      
+      Write-Host "`nFastAPI Deployment Status:"
+      kubectl get pods -n fastapi
+      kubectl get svc -n fastapi
+      
+      Write-Host "`nMonitoring Stack Status:"
+      kubectl get pods -n monitoring
+      kubectl get svc -n monitoring
+      
+      Write-Host "`nDeployment completed successfully!"

@@ -1,0 +1,26 @@
+# Copy this file to terraform.tfvars and update with your values
+
+# Resource Group Configuration
+resource_group_name = "fastapi-aks-rg"  # Change to your existing RG name
+location            = "East US"          # Change to your Azure region
+
+# Container Registry Configuration
+acr_name = "fastapiacr3643"  # Change to your existing ACR name (must be globally unique, alphanumeric only)
+
+# AKS Configuration
+aks_cluster_name = "fastapi-aks"
+aks_dns_prefix   = "fastapi"
+aks_node_count   = 2
+aks_vm_size      = "Standard_DS2_v2"  # Common VM size available in most subscriptions
+
+# Environment
+environment = "dev"
+
+# Tags
+tags = {
+  Environment = "dev"
+  ManagedBy   = "Terraform"
+  Project     = "FastAPI-AKS"
+  Owner       = "DevOps Team"
+}
+
